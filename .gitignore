@@ -1,0 +1,27 @@
+# Python Virtual Environments & Bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# MLOps Data & Trained Model Artifacts (Keep repo lightweight)
+data/processed/
+*.npy
+*.npz
+models/
+*.joblib
+*.pt
+*.pth
+*.onnx
+
+# Logs, Local Databases & Environment Secrets
+*.log
+*.db
+*.sqlite3
+.env
+
+# OS & Editor Metadata
+.DS_Store
+.vscode/
+.pytest_cache/
