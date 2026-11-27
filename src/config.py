@@ -9,3 +9,13 @@ TARGET_SAMPLE_RATE: int = 16000
 MIN_DURATION_SEC: float = 0.5
 MAX_DURATION_SEC: float = 15.0
 MIN_RMS_ENERGY: float = 1e-4
+
+# Output directory for extracted feature matrices (git-ignored)
+PROCESSED_DATA_DIR: Path = PROJECT_ROOT / "data" / "processed"
+
+# Spectral preprocessing and 40-band MFCC feature extraction constants
+FIXED_DURATION_SEC: float = 5.0
+N_MFCC: int = 40
+N_FFT: int = 2048
+HOP_LENGTH: int = 512
+TOP_DB_TRIM: int = 30
