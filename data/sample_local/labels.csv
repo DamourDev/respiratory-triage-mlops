@@ -1,0 +1,5 @@
+filename,label,subject_id
+valid_sample.wav,0,subj_01
+healthy_b.wav,0,subj_02
+abnormal_a.wav,1,subj_03
+abnormal_b.wav,1,subj_04

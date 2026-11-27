@@ -19,3 +19,10 @@ N_MFCC: int = 40
 N_FFT: int = 2048
 HOP_LENGTH: int = 512
 TOP_DB_TRIM: int = 30
+
+# Output directory for serialized model artifacts (git-ignored)
+MODELS_DIR: Path = PROJECT_ROOT / "models"
+
+# Reproducible cross-validation and model training settings
+RANDOM_SEED: int = 42
+N_SPLITS: int = 5
