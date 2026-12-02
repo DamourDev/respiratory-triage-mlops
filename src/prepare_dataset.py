@@ -1,6 +1,8 @@
 import argparse
 import csv
 import logging
+import shutil
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -9,8 +11,11 @@ from src.config import PROCESSED_DATA_DIR, PROJECT_ROOT
 
 logger = logging.getLogger(__name__)
 
-# Public Harvard Dataverse mirror for ICBHI 2017 Respiratory Sound Database (~1.47 GB)
-ICBHI_ZIP_URL = "https://dataverse.harvard.edu/api/access/datafile/7127117"
+# Ordered open-access mirrors for ICBHI 2017 Respiratory Sound Database (~1.47 GB)
+ICBHI_MIRROR_URLS = [
+    "https://bhichallenge.med.auth.gr/sites/default/files/ICBHI_final_database/ICBHI_final_database.zip",
+    "https://huggingface.co/datasets/lewtun/icbhi2017/resolve/main/ICBHI_final_database.zip",
+]
 
 
 class ICBHIPreparer:
@@ -20,15 +25,34 @@ class ICBHIPreparer:
         self.raw_dir = raw_dir
         self.manifest_out = manifest_out
 
-    def download_and_extract(self, url: str = ICBHI_ZIP_URL) -> Path:
-        """Stream public archive to raw_dir and extract WAV/TXT files."""
+    @staticmethod
+    def _stream_with_headers(url: str, dest: Path) -> None:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"},
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp, dest.open("wb") as out:
+            shutil.copyfileobj(resp, out, length=1024 * 1024)
+
+    def download_and_extract(self, urls: list[str] = ICBHI_MIRROR_URLS) -> Path:
+        """Stream public archive to raw_dir using browser headers + mirror fallbacks."""
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         zip_path = self.raw_dir / "ICBHI_final_database.zip"
 
         if not zip_path.exists():
-            logger.info("Downloading ICBHI 2017 dataset from %s ...", url)
-            urllib.request.urlretrieve(url, zip_path)
-            logger.info("Download complete: %s", zip_path)
+            last_err: Exception | None = None
+            for url in urls:
+                try:
+                    logger.info("Downloading ICBHI 2017 dataset from %s ...", url)
+                    self._stream_with_headers(url, zip_path)
+                    logger.info("Download complete: %s", zip_path)
+                    break
+                except (urllib.error.URLError, TimeoutError, OSError) as err:
+                    logger.warning("Mirror failed (%s): %s", url, err)
+                    zip_path.unlink(missing_ok=True)
+                    last_err = err
+            else:
+                raise RuntimeError(f"All ICBHI mirrors failed. Last error: {last_err}")
         else:
             logger.info("Archive already present at %s, skipping download.", zip_path)
 
