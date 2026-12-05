@@ -2,67 +2,30 @@ import argparse
 import csv
 import logging
 import shutil
-import urllib.error
-import urllib.request
-import zipfile
 from pathlib import Path
+
+import kagglehub
 
 from src.config import PROCESSED_DATA_DIR, PROJECT_ROOT
 
 logger = logging.getLogger(__name__)
 
-# Ordered open-access mirrors for ICBHI 2017 Respiratory Sound Database (~1.47 GB)
-ICBHI_MIRROR_URLS = [
-    "https://bhichallenge.med.auth.gr/sites/default/files/ICBHI_final_database/ICBHI_final_database.zip",
-    "https://huggingface.co/datasets/lewtun/icbhi2017/resolve/main/ICBHI_final_database.zip",
-]
+KAGGLE_ICBHI_DATASET = "vbookshelf/respiratory-sound-database"
 
 
 class ICBHIPreparer:
-    """Downloads ICBHI 2017 directly to ephemeral storage and builds labels.csv."""
+    """Fetches ICBHI 2017 via KaggleHub and builds standardized labels.csv."""
 
     def __init__(self, raw_dir: Path, manifest_out: Path) -> None:
         self.raw_dir = raw_dir
         self.manifest_out = manifest_out
 
-    @staticmethod
-    def _stream_with_headers(url: str, dest: Path) -> None:
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"},
-        )
-        with urllib.request.urlopen(req, timeout=60) as resp, dest.open("wb") as out:
-            shutil.copyfileobj(resp, out, length=1024 * 1024)
-
-    def download_and_extract(self, urls: list[str] = ICBHI_MIRROR_URLS) -> Path:
-        """Stream public archive to raw_dir using browser headers + mirror fallbacks."""
-        self.raw_dir.mkdir(parents=True, exist_ok=True)
-        zip_path = self.raw_dir / "ICBHI_final_database.zip"
-
-        if not zip_path.exists():
-            last_err: Exception | None = None
-            for url in urls:
-                try:
-                    logger.info("Downloading ICBHI 2017 dataset from %s ...", url)
-                    self._stream_with_headers(url, zip_path)
-                    logger.info("Download complete: %s", zip_path)
-                    break
-                except (urllib.error.URLError, TimeoutError, OSError) as err:
-                    logger.warning("Mirror failed (%s): %s", url, err)
-                    zip_path.unlink(missing_ok=True)
-                    last_err = err
-            else:
-                raise RuntimeError(f"All ICBHI mirrors failed. Last error: {last_err}")
-        else:
-            logger.info("Archive already present at %s, skipping download.", zip_path)
-
-        audio_dir = self.raw_dir / "extracted"
-        if not audio_dir.exists():
-            logger.info("Extracting archive into %s ...", audio_dir)
-            with zipfile.ZipFile(zip_path, "r") as zf:
-                zf.extractall(audio_dir)
-
-        return audio_dir
+    def download_and_extract(self, dataset_slug: str = KAGGLE_ICBHI_DATASET) -> Path:
+        """Download ICBHI 2017 dataset via KaggleHub CDN and return local root path."""
+        logger.info("Fetching ICBHI 2017 dataset (%s) via KaggleHub ...", dataset_slug)
+        dataset_path = Path(kagglehub.dataset_download(dataset_slug))
+        logger.info("Dataset available at: %s", dataset_path)
+        return dataset_path
 
     @staticmethod
     def _find_diagnosis_file(search_root: Path) -> Path:
@@ -92,7 +55,7 @@ class ICBHIPreparer:
         return diagnosis_map
 
     def build_manifest(self, search_root: Path) -> Path:
-        """Flatten WAV files into a clean audio folder and write aligned labels.csv."""
+        """Copy WAV files into a clean audio folder and write aligned labels.csv."""
         diagnosis_file = self._find_diagnosis_file(search_root)
         diagnosis_map = self._load_diagnosis_map(diagnosis_file)
         logger.info("Loaded diagnoses for %d patients from %s", len(diagnosis_map), diagnosis_file.name)
@@ -102,11 +65,13 @@ class ICBHIPreparer:
 
         wav_files = sorted(search_root.rglob("*.wav"), key=lambda p: p.name)
         rows: list[tuple[str, int, str]] = []
+        seen_names: set[str] = set()
 
         for wav_path in wav_files:
-            # Skip already-copied files if re-running
-            if wav_path.parent == clean_audio_dir:
+            if wav_path.name in seen_names:
                 continue
+            seen_names.add(wav_path.name)
+
             subject_id = wav_path.name.split("_")[0]
             if subject_id not in diagnosis_map:
                 logger.warning("Skipping %s: unknown subject_id '%s'", wav_path.name, subject_id)
@@ -114,11 +79,10 @@ class ICBHIPreparer:
 
             target_wav = clean_audio_dir / wav_path.name
             if not target_wav.exists():
-                wav_path.replace(target_wav)
+                shutil.copy2(wav_path, target_wav)
 
             rows.append((wav_path.name, diagnosis_map[subject_id], subject_id))
 
-        # Sort rows strictly by filename to match AudioInspector.inspect_directory order
         rows.sort(key=lambda r: r[0])
 
         self.manifest_out.parent.mkdir(parents=True, exist_ok=True)

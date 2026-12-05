@@ -107,6 +107,19 @@ class AudioPreprocessor:
         np.save(out_path, feature_matrix)
         logger.info("Saved feature matrix %s to %s", feature_matrix.shape, out_path)
 
+        manifest_path = output_dir / "labels.csv"
+        if manifest_path.exists():
+            import csv
+
+            with manifest_path.open(mode="r", encoding="utf-8") as f:
+                by_name = {row["filename"]: row for row in csv.DictReader(f)}
+            aligned = [by_name[name] for name in processed_files if name in by_name]
+            with manifest_path.open(mode="w", encoding="utf-8", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=["filename", "label", "subject_id"])
+                writer.writeheader()
+                writer.writerows(aligned)
+            logger.info("Aligned %d manifest rows in %s", len(aligned), manifest_path)
+
         return feature_matrix, processed_files
 
 

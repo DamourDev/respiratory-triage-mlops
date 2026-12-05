@@ -7,7 +7,7 @@ SAMPLE_DATA_DIR: Path = PROJECT_ROOT / "data" / "sample_local"
 # Clinical and technical audio validation thresholds
 TARGET_SAMPLE_RATE: int = 16000
 MIN_DURATION_SEC: float = 0.5
-MAX_DURATION_SEC: float = 15.0
+MAX_DURATION_SEC: float = 120.0
 MIN_RMS_ENERGY: float = 1e-4
 
 # Output directory for extracted feature matrices (git-ignored)
